@@ -2329,7 +2329,45 @@ per pair, with font linking for code points above U+FFFF), an emoji entry
 in DirectWrite's system fallback, and a monochrome emoji font in the prefix
 (new pinned download), each measured on Windows first.
 
+## Constrain opens on Flush instead of Mate (winum candidate)
+
+**Symptom.** In an assembly, Constrain opens the Place Constraint dialog
+with Type "Mate" but Solution "Flush" selected, every time; on Windows it
+opens on Mate. Clicking Mate works, but has to be done for each
+constraint.
+
+**Cause.** The Solution buttons Mate and Flush are auto radio buttons in
+one group with the hidden options of the other constraint types (Mate
+Opposed, Directed, Inside, ...). In Wine's comctl32 v6 buttons,
+`BM_SETCHECK` on an auto radio button also unchecks the other visible
+buttons of its group, so when Inventor sets the hidden "Mate Opposed",
+Mate is unchecked and the dialog ends on Flush. On Windows (and in Wine's
+user32 buttons) only a click does that.
+
+**Fix.** winum candidate
+[`comctl32-v6-setcheck-radio-group`](https://github.com/Milliedog121/winum/tree/main/patches/candidates/comctl32-v6-setcheck-radio-group):
+the group is unchecked only on a click, as in user32.
+
+**How it was found.** With the dialog open, a small program in the same
+prefix read the buttons (`EnumChildWindows`, `BM_GETCHECK`, styles): Solution
+Mate 0, Flush 1, hidden Mate Opposed 1, all three in one `WS_GROUP` group.
+Wine's `dlls/comctl32_v6/button.c` calls `BUTTON_CheckAutoRadioButton()` in
+`BM_SETCHECK`; `dlls/user32/button.c` does not, and user32's
+`test_autoradio_BM_CLICK` shows Windows' behaviour.
+
+**Still open.** The comctl32 v6 values on Windows (L1) and a cross review.
+
+**Validation level:** L0 (local build), L2 (comctl32 `button` and five
+other suites, paired) and L4 in Inventor 2027.2 (Graphics driver DirectX 12:
+Place Constraint opens on Mate); L1 and the maintainer's L4 pending.
+
 ## Result log
+
+**2026-12-15 - Constrain opened on Flush:** Wine's comctl32 v6 radio
+buttons unchecked Mate when Inventor set a hidden option of the same group;
+fixed by winum candidate `comctl32-v6-setcheck-radio-group`, checked in
+Inventor 2027.2 (DirectX 12). Details in
+[Constrain opens on Flush](#constrain-opens-on-flush-instead-of-mate-winum-candidate).
 
 **2026-12-14 - Blank "Non-Unique Project File Names" dialog; emoji boxes:**
 the dialog is shown through `WM_SETREDRAW(TRUE)` and Wine never invalidates
