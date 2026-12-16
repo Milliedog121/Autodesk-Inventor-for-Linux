@@ -2403,7 +2403,7 @@ the monitors wake if it froze.
 `monitor`, paired), L3 (`relink-test.sh`, paired) and L4 on a frozen
 Inventor 2027.2 session (DirectX 12, NVIDIA).
 
-## Maximized window shows a strip on the next monitor (winum candidate)
+## Maximized window shows a strip on the next monitor (open)
 
 **Symptom.** With Inventor maximized on the primary monitor and focused, a
 thin strip of it showed along the edge of the portrait monitor to the right.
@@ -2416,11 +2416,15 @@ but lined it up with the left and bottom edges, so 10 pixels stuck out on
 the right (onto the portrait monitor) and at the top. On Windows those
 borders never show on another monitor.
 
-**Fix.** winum candidate
+**Fix attempt (not working yet).** winum candidate
 [`win32u-maximized-visible-clip`](https://github.com/Milliedog121/winum/tree/main/patches/candidates/win32u-maximized-visible-clip):
 the visible part of a maximized window is clipped to its monitor's work
-area, and winex11 keeps such self-drawn frames undecorated (without that,
-KWin added a title bar and the window crept down).
+area, and winex11 keeps such self-drawn frames undecorated. It fixed the
+test window, but in Inventor the window came up 42 pixels too low with its
+own title row hidden: Inventor maximizes while it still has a normal
+caption, KWin places it under a title bar, and with the clip the window
+never moves back up. Taken out again; the candidate's README says what a
+working fix needs.
 
 **How it was found.** A small program read Inventor's rects
 (`GetWindowRect`, `GetClientRect`, `GetMonitorInfo`) and python-xlib the X
@@ -2429,18 +2433,19 @@ places its maximized rect like Inventor (`maxframe.c` in winum's
 `docs/wine-repro/win32u-maximized-visible-clip`) reproduced it: 3848x2108 at
 8 pixels above the work area, versus 3840x2100 with the fix.
 
-**Still open.** A cross review and the maintainer's check.
+**Still open.** The whole fix; until then the strip stays (cosmetic).
 
-**Validation level:** L2 (user32 `win`, paired), L3 (reproducer on KDE
-Plasma 6); L4 in Inventor after its next restart.
+**Validation level:** L2 and L3 of the attempt passed; L4 in Inventor
+failed (2026-12-16).
 
 ## Result log
 
 **2026-12-16 - Maximized Inventor spilled onto the next monitor:** its
 self-placed maximized rect (borders outside the work area, as on Windows)
-became the X window; fixed by winum candidate
-`win32u-maximized-visible-clip`. Details in
-[Maximized window shows a strip on the next monitor](#maximized-window-shows-a-strip-on-the-next-monitor-winum-candidate).
+became the X window. A first fix (winum candidate
+`win32u-maximized-visible-clip`) left Inventor 42 pixels too low and was
+taken out; open. Details in
+[Maximized window shows a strip on the next monitor](#maximized-window-shows-a-strip-on-the-next-monitor-open).
 
 **2026-12-16 - Frozen after the monitors sleep:** Wine's per-output display
 links were never re-pointed after the outputs came back with new names, so
