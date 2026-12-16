@@ -2403,7 +2403,44 @@ the monitors wake if it froze.
 `monitor`, paired), L3 (`relink-test.sh`, paired) and L4 on a frozen
 Inventor 2027.2 session (DirectX 12, NVIDIA).
 
+## Maximized window shows a strip on the next monitor (winum candidate)
+
+**Symptom.** With Inventor maximized on the primary monitor and focused, a
+thin strip of it showed along the edge of the portrait monitor to the right.
+
+**Cause.** Inventor places its maximized window itself, with the sizing
+borders outside the work area as on Windows (here window rect
+(0,-10)-(3850,2100) on a 3840x2100 work area). Because Inventor draws its own
+title bar, Wine made the X window that whole size; KWin kept it maximized
+but lined it up with the left and bottom edges, so 10 pixels stuck out on
+the right (onto the portrait monitor) and at the top. On Windows those
+borders never show on another monitor.
+
+**Fix.** winum candidate
+[`win32u-maximized-visible-clip`](https://github.com/Milliedog121/winum/tree/main/patches/candidates/win32u-maximized-visible-clip):
+the visible part of a maximized window is clipped to its monitor's work
+area, and winex11 keeps such self-drawn frames undecorated (without that,
+KWin added a title bar and the window crept down).
+
+**How it was found.** A small program read Inventor's rects
+(`GetWindowRect`, `GetClientRect`, `GetMonitorInfo`) and python-xlib the X
+window's geometry, `_NET_WM_STATE` and `_MOTIF_WM_HINTS`. A test window that
+places its maximized rect like Inventor (`maxframe.c` in winum's
+`docs/wine-repro/win32u-maximized-visible-clip`) reproduced it: 3848x2108 at
+8 pixels above the work area, versus 3840x2100 with the fix.
+
+**Still open.** A cross review and the maintainer's check.
+
+**Validation level:** L2 (user32 `win`, paired), L3 (reproducer on KDE
+Plasma 6); L4 in Inventor after its next restart.
+
 ## Result log
+
+**2026-12-16 - Maximized Inventor spilled onto the next monitor:** its
+self-placed maximized rect (borders outside the work area, as on Windows)
+became the X window; fixed by winum candidate
+`win32u-maximized-visible-clip`. Details in
+[Maximized window shows a strip on the next monitor](#maximized-window-shows-a-strip-on-the-next-monitor-winum-candidate).
 
 **2026-12-16 - Frozen after the monitors sleep:** Wine's per-output display
 links were never re-pointed after the outputs came back with new names, so
