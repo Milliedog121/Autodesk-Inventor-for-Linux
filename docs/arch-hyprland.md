@@ -2361,7 +2361,55 @@ Wine's `dlls/comctl32_v6/button.c` calls `BUTTON_CheckAutoRadioButton()` in
 other suites, paired) and L4 in Inventor 2027.2 (Graphics driver DirectX 12:
 Place Constraint opens on Mate); L1 and the maintainer's L4 pending.
 
+## Frozen after the monitors sleep (winum candidate)
+
+**Symptom.** After the monitors went to sleep and woke up, Inventor showed a
+black block at the top left and the desktop through the rest of its window,
+and no longer responded; one of its threads used a full CPU core.
+
+**Cause.** Wine's monitor list was broken: the primary monitor had become a
+1024x768 "WinDisc" monitor with handle 0, while the display devices still
+listed DISPLAY1-3, and every Direct3D 9 adapter reported no monitor. WPF
+(Inventor's ribbon and panels) re-checks its displays after a change and
+its render thread looped forever on that list; the main thread waited for
+it. Behind it: Wine records each display output as a registry link to a
+key named after the X RandR output, and after a wake the outputs come back
+with new names. win32u re-points an existing link by opening it with
+`REG_OPTION_OPEN_LINK`, which `NtCreateKey` ignores (only the
+`OBJ_OPENLINK` attribute opens a link itself), so the links kept pointing at
+the old outputs and two outputs ended up on the same monitor.
+
+**Fix.** winum candidate
+[`win32u-registry-open-link`](https://github.com/Milliedog121/winum/tree/main/patches/candidates/win32u-registry-open-link):
+win32u passes `OBJ_OPENLINK` for `REG_OPTION_OPEN_LINK`, as `RegCreateKeyEx` does.
+
+**How it was found.** `winedbg` attached to the frozen Inventor (`bt all`,
+then `detach`): main thread waiting in `wpfgfx_cor3`, render thread looping
+in `wpfgfx_cor3` through user32/win32u. A small program in the same Wine
+session (`monitors.c` in winum's `docs/wine-repro/win32u-registry-open-link`)
+showed the "WinDisc" monitor; `wine reg query` on
+`HKLM\System\CurrentControlSet\Hardware Profiles\Current\System\CurrentControlSet\Control\Video`
+showed two outputs with the same `MonitorID0` and none for the primary.
+Forcing a display rebuild in that session with the fixed win32u brought
+DISPLAY1 back and Inventor answered again. On a hidden two-output KWin,
+`relink-test.sh` switches the primary off and on: without the fix a link
+stays on the old output name, with it the link moves to the new one.
+
+**Still open.** A cross review; the maintainer's check on a machine with
+monitors that sleep. Until a winum release has it, restart Inventor after
+the monitors wake if it froze.
+
+**Validation level:** L0 (local build), L2 (user32 `sysparams` and
+`monitor`, paired), L3 (`relink-test.sh`, paired) and L4 on a frozen
+Inventor 2027.2 session (DirectX 12, NVIDIA).
+
 ## Result log
+
+**2026-12-16 - Frozen after the monitors sleep:** Wine's per-output display
+links were never re-pointed after the outputs came back with new names, so
+WPF saw a 1024x768 "WinDisc" primary monitor and its render thread spun;
+fixed by winum candidate `win32u-registry-open-link`. Details in
+[Frozen after the monitors sleep](#frozen-after-the-monitors-sleep-winum-candidate).
 
 **2026-12-15 - Constrain opened on Flush:** Wine's comctl32 v6 radio
 buttons unchecked Mate when Inventor set a hidden option of the same group;
