@@ -2448,7 +2448,69 @@ flash needs a Vulkan child (an OpenGL one does not show it).
 **Validation level:** L4 by hand in Inventor 2027.2 (DirectX 11): no strip,
 title-bar drag restores and re-maximizes, no grey flash on selection.
 
+## Mirror in an assembly closes Inventor (winum candidate)
+
+**Symptom.** In an assembly, pressing **Mirror** (Mirror Components)
+closes Inventor at once, without a message. The launcher log ends with
+"The process was terminated due to an unhandled exception", exception
+code `c0000005`, at the same address every time (`Uc.dll+0x3553f1`).
+
+**Cause.** The command opens the "Mirror Components" dialog. In its
+template the "Mirror" status button carries `WS_EX_MDICHILD`, a flag meant
+for MDI child windows. Wine's `CreateWindowEx()` refuses that flag when
+the parent is not an MDI client, so the button could not be created, and
+with it the whole dialog; Inventor then used the dialog that was never
+made and crashed. On Windows the dialog opens, so Windows' dialog manager
+creates such a control.
+
+**Fix.** winum candidate
+[`user32-dialog-mdichild-control`](https://github.com/Milliedog121/winum/tree/main/patches/candidates/user32-dialog-mdichild-control):
+Wine's dialog code drops `WS_EX_MDICHILD` from a control of a dialog
+template before creating it (the control's parent is the dialog). A
+plain `CreateWindowEx()` call keeps the old behaviour, which Wine's tests
+show is also Windows'.
+
+**How it was found.** On a copy of the prefix in a hidden KWin, never the
+user's own Inventor:
+
+```text
+# open an assembly and run the command through Inventor's COM API
+invcmd.exe open "D:\...\some.iam"
+invcmd.exe run AssemblyMirrorComponentCmd    # crashed the copy, also on unpatched winum-11.23-1
+WINEDEBUG=+seh        -> first-chance c0000005 at Uc.dll+0x3553f1, read of 0x40
+winedbg <pid>: set $BreakOnFirstChance=1, then bt / pass at each stop
+                      -> Inventor's own code under a window message, no Wine call below it
+WINEDEBUG=+dialog     -> "Mirror Components" template, controls created up to
+                         L"Button" L"Mirror" 14761, ... 50031049, 00000040 (exStyle), then the crash
+WINEDEBUG=warn+win    -> "WS_EX_MDICHILD, but parent ... is not MDIClient"
+```
+
+The new Wine test (`test_mdichild_control` in `dlls/user32/tests/dialog.c`)
+builds such a dialog in memory: on winum-11.23-1 `CreateDialogIndirectParam`
+returns NULL, with the patch the dialog and the button exist.
+
+**Still open.** Windows' values (L1): the test checks that the dialog and
+the control are created and traces the control's extended style, to see
+whether Windows keeps the `0x40` bit. A cross review.
+
+**For a Wine bug report.** The application side only: a `DIALOGEX` item
+with `WS_EX_MDICHILD` in its `exStyle`, `CreateDialogIndirectParamW` with
+it fails on Wine (the control's `CreateWindowEx` is refused) and succeeds
+on Windows; the synthetic test above.
+
+**Validation level:** L0 (local build), L2 (user32 `dialog`, paired) and
+L4 on a copy of the user's prefix (Graphics driver DirectX 11: the Mirror
+Components dialog opens, no crash); L1, the user's own Inventor and the
+maintainer's L4 pending.
+
 ## Result log
+
+**2026-12-21 - Mirror in an assembly closed Inventor:** Wine refused to
+create the "Mirror" button of the Mirror Components dialog because its
+template gives it `WS_EX_MDICHILD`, so the dialog failed and Inventor
+crashed; fixed by winum candidate `user32-dialog-mdichild-control`.
+Details in
+[Mirror in an assembly closes Inventor](#mirror-in-an-assembly-closes-inventor-winum-candidate).
 
 **2026-12-20 - Grey flash on every selection:** the maximized-window fix
 of 2026-12-16 dropped the surface clip around the 3D view, so 2D repaints
